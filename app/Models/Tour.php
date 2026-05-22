@@ -7,7 +7,16 @@ use Illuminate\Database\Eloquent\Model;
 class Tour extends Model
 {
     use HasFactory;
-    protected $fillable = ['category_id', 'name', 'description', 'image', 'price', 'duration', 'location', 'start_date'];
+    protected $fillable = [
+        'name', 
+        'category_id', 
+        'price', 
+        'duration', 
+        'start_date',  // <-- Đảm bảo dòng này có mặt ở đây
+        'location', 
+        'description', 
+        'image'
+    ];
 
     public function category() {
         return $this->belongsTo(Category::class);

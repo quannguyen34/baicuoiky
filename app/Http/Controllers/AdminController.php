@@ -7,66 +7,103 @@ use App\Models\Tour;
 use App\Models\Category;
 use App\Models\Booking;
 use App\Models\User;
-use Illuminate\Support\Facades\Auth;
 
 class AdminController extends Controller
 {
-    // Hiển thị toàn bộ dữ liệu ra trang Admin
-    public function index() {
+    // ==========================================
+    // 1. HÀM HIỂN THỊ TRANG DASHBOARD ADMIN (Hàm bị thiếu)
+    // ==========================================
+    public function index()
+    {
+        // Lấy thống kê tổng quan
         $stats = [
             'tours' => Tour::count(),
             'bookings' => Booking::count(),
-            'revenue' => Booking::where('status', 'confirmed')->sum('total_price'),
-            'users' => User::where('role', 0)->count()
+            'revenue' => Booking::where('status', 'confirmed')->sum('total_price'), // Chỉ cộng tiền đơn đã duyệt
+            'users' => User::where('role', 0)->count(),
         ];
 
+        // Lấy danh sách dữ liệu để hiển thị ra bảng
+        $bookings = Booking::with(['user', 'tour'])->latest()->get();
         $tours = Tour::with('category')->latest()->get();
         $categories = Category::withCount('tours')->latest()->get();
-        $bookings = Booking::with(['user', 'tour'])->latest()->get();
         $users = User::where('role', 0)->latest()->get();
 
-        return view('admin.dashboard', compact('stats', 'tours', 'categories', 'bookings', 'users'));
+        return view('admin.dashboard', compact('stats', 'bookings', 'tours', 'categories', 'users'));
     }
 
-    // --- QUẢN LÝ DANH MỤC ---
-    public function storeCategory(Request $request) {
-        Category::create($request->validate(['name' => 'required']));
-        return back()->with('success', 'Đã thêm danh mục!');
-    }
-    public function destroyCategory($id) {
-        Category::destroy($id); return back()->with('success', 'Đã xóa danh mục!');
-    }
-
-    // --- QUẢN LÝ TOUR ---
-    public function storeTour(Request $request) {
-        $data = $request->validate([
-            'name' => 'required', 'category_id' => 'required', 'price' => 'required|numeric',
-            'duration' => 'required|numeric', 'location' => 'required', 
-            'start_date' => 'required|date', 'description' => 'required'
+    // ==========================================
+    // 2. HÀM THÊM TOUR MỚI (CÓ XỬ LÝ ẢNH)
+    // ==========================================
+   public function storeTour(Request $request)
+    {
+        // Thêm kiểm tra start_date
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'category_id' => 'required|integer',
+            'price' => 'required|numeric',
+            'duration' => 'required|integer',
+            'start_date' => 'required|date', // <-- Thêm dòng này
+            'location' => 'required|string',
+            'description' => 'required|string',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
         ]);
 
+        $imagePath = null;
         if ($request->hasFile('image')) {
-            $file = $request->file('image');
-            $filename = time() . '_' . $file->getClientOriginalName();
-            $file->move(public_path('uploads/tours'), $filename);
-            $data['image'] = 'uploads/tours/' . $filename;
+            $image = $request->file('image');
+            $imageName = time() . '_' . $image->getClientOriginalName();
+            $image->move(public_path('uploads/tours'), $imageName);
+            $imagePath = 'uploads/tours/' . $imageName;
         }
 
-        Tour::create($data);
-        return back()->with('success', 'Đã thêm Tour mới!');
+        // Đưa start_date vào lệnh tạo Tour
+        Tour::create([
+            'name' => $request->name,
+            'category_id' => $request->category_id,
+            'price' => $request->price,
+            'duration' => $request->duration,
+            'start_date' => $request->start_date, // <-- Thêm dòng này
+            'location' => $request->location,
+            'description' => $request->description,
+            'image' => $imagePath,
+        ]);
+
+        return redirect()->back()->with('success', 'Thêm tour mới thành công!');
     }
+
+    // ==========================================
+    // 3. HÀM XÓA TOUR
+    // ==========================================
     public function destroyTour($id) {
-        Tour::destroy($id); return back()->with('success', 'Đã xóa Tour!');
+        Tour::findOrFail($id)->delete();
+        return redirect()->back()->with('success', 'Đã xóa tour!');
     }
 
-    // --- QUẢN LÝ ĐƠN ĐẶT TOUR ---
+    // ==========================================
+    // 4. HÀM DUYỆT / HỦY ĐƠN ĐẶT TOUR
+    // ==========================================
     public function updateBooking(Request $request, $id) {
-        Booking::where('id', $id)->update(['status' => $request->status]);
-        return back()->with('success', 'Đã cập nhật trạng thái đơn!');
+        $booking = Booking::findOrFail($id);
+        $booking->update(['status' => $request->status]);
+        return redirect()->back()->with('success', 'Cập nhật trạng thái đơn thành công!');
     }
 
-    // --- QUẢN LÝ KHÁCH HÀNG ---
+    // ==========================================
+    // 5. CÁC HÀM QUẢN LÝ DANH MỤC & KHÁCH HÀNG
+    // ==========================================
+    public function storeCategory(Request $request) {
+        Category::create(['name' => $request->name]);
+        return redirect()->back()->with('success', 'Thêm danh mục thành công!');
+    }
+
+    public function destroyCategory($id) {
+        Category::findOrFail($id)->delete();
+        return redirect()->back()->with('success', 'Đã xóa danh mục!');
+    }
+
     public function destroyUser($id) {
-        User::destroy($id); return back()->with('success', 'Đã xóa tài khoản khách hàng!');
+        User::findOrFail($id)->delete();
+        return redirect()->back()->with('success', 'Đã xóa khách hàng!');
     }
 }
